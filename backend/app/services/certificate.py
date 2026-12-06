@@ -5,7 +5,7 @@ from app.services.base import BaseModuleService
 
 
 class CertificateService(BaseModuleService):
-    def after_action(self, entry, action):
+    def after_action(self, entry, action, values=None, remark=None):
         if action == "吊销确认":
             from app.store import store
             cid = entry.get("证书编号", "")

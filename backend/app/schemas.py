@@ -29,3 +29,18 @@ class EntryPayload(BaseModel):
 class ActionPayload(BaseModel):
     action: str
     remark: str | None = None
+    # 补录/更正动作把补录值、依据和提交人放在这里；也兼容顶层 amount/basis/operator。
+    values: dict[str, Any] = Field(default_factory=dict)
+    amount: int | str | float | None = None
+    basis: str | None = None
+    operator: str | None = None
+
+    def action_values(self) -> dict[str, Any]:
+        merged = dict(self.values)
+        if self.amount is not None:
+            merged.setdefault("补录值", self.amount)
+        if self.basis is not None:
+            merged.setdefault("依据", self.basis)
+        if self.operator is not None:
+            merged.setdefault("提交人", self.operator)
+        return merged

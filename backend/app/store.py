@@ -32,16 +32,29 @@ class Store:
 
     @contextmanager
     def edit(self, module):
+        with self.edit_modules(module):
+            yield
+
+    @contextmanager
+    def edit_modules(self, *modules):
+        """Hold one snapshot over several modules so cross-module writes stay atomic.
+
+        签名请求登记既要写入请求，又要核销额度。两边的读取、校验和落库必须
+        共用同一份快照，不能先改请求再单独改额度，否则任一步失败都会留下
+        半截数据（申请丢失或额度被多扣）。
+        """
+        modules = tuple(dict.fromkeys(modules))
         with closing(self.connect()) as db, db:
             db.execute("BEGIN IMMEDIATE")
-            records = self.read(db, module)
-            token = self.active.set((db, module, records))
+            records = {module: self.read(db, module) for module in modules}
+            token = self.active.set((db, records))
             try:
-                yield
-                db.execute(
-                    "UPDATE modules SET records=? WHERE name=?",
-                    (json.dumps(records, ensure_ascii=False), module),
-                )
+                yield records
+                for module in modules:
+                    db.execute(
+                        "UPDATE modules SET records=? WHERE name=?",
+                        (json.dumps(records[module], ensure_ascii=False), module),
+                    )
             finally:
                 self.active.reset(token)
 
@@ -58,8 +71,10 @@ class Store:
     def rows(self, module):
         active = self.active.get()
         if active:
-            db, current, records = active
-            return records if module == current else self.read(db, module)
+            db, records = active
+            if module in records:
+                return records[module]
+            return self.read(db, module)
         with closing(self.connect()) as db:
             return self.read(db, module)
 

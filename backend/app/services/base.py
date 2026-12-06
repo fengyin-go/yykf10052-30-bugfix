@@ -48,11 +48,14 @@ class BaseModuleService:
         with store.edit(self.MODULE):
             return self._create_entry(values)
 
-    def _create_entry(self, values: dict[str, Any]) -> tuple[dict[str, Any] | None, list[str]]:
-        missing = [
+    def _missing_fields(self, values: dict[str, Any]) -> list[str]:
+        return [
             field for field in self.REQUIRED_FIELDS
             if not str(values.get(field) or "").strip()
         ]
+
+    def _create_entry(self, values: dict[str, Any]) -> tuple[dict[str, Any] | None, list[str]]:
+        missing = self._missing_fields(values)
         if missing:
             return None, missing
         rows = store.rows(self.MODULE)
@@ -62,14 +65,26 @@ class BaseModuleService:
         entry["pending"] = True
         entry["abnormal"] = False
         rows.append(entry)
-        self.after_create(entry)
+        self.after_create(entry, values)
         return entry, []
 
-    def run_action(self, entry_id: int, action: str) -> tuple[dict[str, Any] | None, str]:
+    def run_action(
+        self,
+        entry_id: int,
+        action: str,
+        values: dict[str, Any] | None = None,
+        remark: str | None = None,
+    ) -> tuple[dict[str, Any] | None, str]:
         with store.edit(self.MODULE):
-            return self._run_action(entry_id, action)
+            return self._run_action(entry_id, action, values or {}, remark)
 
-    def _run_action(self, entry_id: int, action: str) -> tuple[dict[str, Any] | None, str]:
+    def _run_action(
+        self,
+        entry_id: int,
+        action: str,
+        values: dict[str, Any] | None = None,
+        remark: str | None = None,
+    ) -> tuple[dict[str, Any] | None, str]:
         entry = store.find(self.MODULE, entry_id)
         if entry is None:
             return None, f"{self.ENTITY} {entry_id} 不存在或已归档"
@@ -87,7 +102,7 @@ class BaseModuleService:
         entry["status"] = target
         entry["pending"] = target not in ("已确认", self.STATUS_ORDER[-1])
         entry["abnormal"] = action in self.NEGATIVE_ACTIONS
-        self.after_action(entry, action)
+        self.after_action(entry, action, values, remark)
         return entry, f"{self.ENTITY}已{action}"
 
     def domain_snapshot(self) -> dict[str, Any]:
@@ -107,8 +122,8 @@ class BaseModuleService:
         }
 
 
-    def after_create(self, entry):
+    def after_create(self, entry, values=None):
         pass
 
-    def after_action(self, entry, action):
+    def after_action(self, entry, action, values=None, remark=None):
         pass

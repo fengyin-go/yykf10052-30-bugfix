@@ -73,6 +73,19 @@ def export_entries(
     )
 
 
+@router.get("/{module}/disposition/{reference}", response_model=dict)
+def get_quota_disposition(module: str, reference: str) -> dict[str, Any]:
+    """额度异常处置单回查：按处置标识取确定余额、补录记录和日结台账。"""
+    service = require_service(module)
+    getter = getattr(service, "get_disposition", None)
+    if getter is None:
+        raise HTTPException(status_code=404, detail=f"{module} 不支持处置单回查")
+    detail = getter(reference)
+    if detail is None:
+        raise HTTPException(status_code=404, detail=f"处置标识 {reference} 不存在或已归档")
+    return detail
+
+
 @router.get("/{module}/{entry_id}", response_model=dict)
 def get_entry(module: str, entry_id: int) -> dict[str, Any]:
     service = require_service(module)
@@ -94,5 +107,6 @@ def create_entry(module: str, payload: EntryPayload) -> ActionResult:
 @router.post("/{module}/{entry_id}/actions", response_model=ActionResult)
 def run_action(module: str, entry_id: int, payload: ActionPayload) -> ActionResult:
     service = require_service(module)
-    entry, message = service.run_action(entry_id, payload.action.strip())
+    entry, message = service.run_action(
+        entry_id, payload.action.strip(), payload.action_values(), payload.remark)
     return ActionResult(ok=entry is not None, message=message, entry=entry)
